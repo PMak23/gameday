@@ -258,7 +258,8 @@ const state = {
   stats: {},          // espn athlete id -> {passing:{...}, rushing:{...}, receiving:{...}, kicking:{...}}
   openMu: null,       // {key, idx} of the matchup shown in the detail view
   expanded: new Set(),
-  settings: Object.assign({rec:1, passTd:4, game:'all', pos:'all', fantasy:true, mine:false}, store.get('gd.settings', {}))
+  // The single-game filter never carries over from a previous visit: the feed always opens on All Games
+  settings: Object.assign({rec:1, passTd:4, game:'all', pos:'all', fantasy:true, mine:false}, store.get('gd.settings', {}), {game:'all'})
 };
 
 const $ = id => document.getElementById(id);
@@ -1317,9 +1318,13 @@ function bind(){
     const m = e.target.closest('[data-mu]');
     if(m){
       const [key, idx] = m.dataset.mu.split('|');
+      // Leaving the game tracker for a matchup also drops its single-game feed filter
+      const hadGame = !!state.openGame;
+      if(hadGame){ state.settings.game = 'all'; store.set('gd.settings', state.settings); }
       state.openGame = null;
       state.openMu = {key, idx: +idx};
-      placeDetail(); renderDetail(); renderLeagues();
+      placeDetail();
+      if(hadGame) render(); else { renderDetail(); renderLeagues(); }
       if(!window.matchMedia('(min-width: 1650px)').matches) $('side').scrollIntoView({behavior:'smooth'});
       return;
     }
