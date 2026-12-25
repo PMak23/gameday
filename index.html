@@ -85,6 +85,7 @@ aside h2{font-size:14px;margin:0 0 10px;font-weight:600}
 .mrow .wp{text-align:right;font-size:12px;font-weight:600}
 .mrow .wp.up{color:var(--text)}
 .mrow .wp.down{color:var(--red)}
+.mrow .pc{grid-column:1/-1;font-size:11px;font-weight:400;color:var(--muted);margin-top:-4px}
 .mrow.danger{background:rgba(229,83,75,.12);border-radius:6px;margin:0 -6px;padding:3px 6px}
 .bar{height:5px;background:#33373d;border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:3px}
@@ -565,6 +566,22 @@ function remaining(projs){
   return {rem, v, mins};
 }
 
+// Starters in a live game right now, and starters whose game hasn't kicked off (bench, byes, empty slots and ruled-out players don't count)
+function playCounts(t){
+  const c = {now: 0, left: 0};
+  for(const p of t.lineup || []){
+    const st = !p.empty && !p.out && gameForTeam(p.team)?.state;
+    if(st === 'in') c.now++;
+    else if(st === 'pre') c.left++;
+  }
+  return c;
+}
+function countsHtml(t){
+  const c = playCounts(t);
+  if(!c.now && !c.left) return '<span class="pc">All done</span>';
+  return `<span class="pc"><span class="${c.now ? 'livec' : ''}">${c.now} playing</span> · ${c.left} to play</span>`;
+}
+
 function erf(x){
   const s = Math.sign(x); x = Math.abs(x);
   const t = 1 / (1 + 0.3275911 * x);
@@ -612,7 +629,7 @@ async function loadSleeper(proj, week){
           slot, name: info[2], short: isDef ? info[2] : shortName(info[2]), pos: info[3], team: p?.team || info[4],
           espnId: info[0], norm: info[1],
           img: isDef ? `https://sleepercdn.com/images/team_logos/nfl/${String(id).toLowerCase()}.png` : `https://sleepercdn.com/content/nfl/players/thumb/${id}.jpg`,
-          pts: m.players_points?.[id] ?? 0, proj: p?.pts ?? 0
+          pts: m.players_points?.[id] ?? 0, proj: p?.pts ?? 0, out: !!p?.out
         };
       };
       const side = m => {
@@ -720,7 +737,7 @@ async function loadEspn(proj, cfg){
         pos: isDef ? 'DEF' : (SLOT[[0,0,2,4,6][pl.defaultPositionId]] || ({5:'K'})[pl.defaultPositionId] || ''),
         team: pj?.team || abbr, espnId: String(e.playerId), norm: normName(pl.fullName),
         img: isDef ? `https://a.espncdn.com/i/teamlogos/nfl/500/${abbr.toLowerCase()}.png` : HEADSHOT(e.playerId),
-        pts: espnActual(pl, sp), proj: pj?.pts ?? 0
+        pts: espnActual(pl, sp), proj: pj?.pts ?? 0, out: !!pj?.out
       };
     };
     const build = (t, s) => {
@@ -802,6 +819,7 @@ function matchupHtml(g, big, key, idx){
       <span class="pj">${(t.pts + t.rem).toFixed(1)}</span>
       <span class="wp ${cls}">${pct.toFixed(1)}%</span>
       <span class="bar"><i class="${cls}" style="width:${pct}%"></i></span>
+      ${countsHtml(t)}
     </div>`;
   };
   const sel = state.openMu && state.openMu.key === key && state.openMu.idx === idx;
@@ -817,6 +835,7 @@ function koRow(t, danger){
     <span class="pj">${(t.pts + t.rem).toFixed(1)}</span>
     <span class="wp ${cls}">${pct.toFixed(1)}%</span>
     <span class="bar"><i class="${cls}" style="width:${pct}%"></i></span>
+    ${countsHtml(t)}
   </div>`;
 }
 
@@ -940,6 +959,7 @@ function renderDetail(){
   const nameIdx = {};
   for(const [id, a] of Object.entries(state.athletes)) nameIdx[normName(a.name)] = id;
   const {a, b} = g;
+  const ca = playCounts(a), cb = playCounts(b);
   const head = t => `<div class="tn2">${esc(t.name)}</div><div class="muted">${t.place ? ordinal(t.place) + ' Place - ' : ''}${t.record}</div>`;
   det.innerHTML = `
     <div class="mdtop"><button id="mdBack">‹ Back</button><span>${esc(lg.name)} <small class="muted">${lg.platform}</small></span></div>
@@ -950,6 +970,8 @@ function renderDetail(){
       ${cmpRow('Live Pts', a.pts, b.pts, v => v.toFixed(2))}
       ${cmpRow('Proj Pts', a.pts + a.rem, b.pts + b.rem, v => v.toFixed(2))}
       ${cmpRow('Win %', a.win * 100, b.win * 100, v => v.toFixed(1) + '%')}
+      ${cmpRow('Playing', ca.now, cb.now, v => v)}
+      ${cmpRow('To Play', ca.left, cb.left, v => v)}
       ${cmpRow('Time Left', a.mins, b.mins, v => Math.round(v) + 'm')}
     </div>
     ${pairsHtml(a.lineup || [], b.lineup || [], nameIdx)}
